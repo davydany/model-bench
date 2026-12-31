@@ -1,0 +1,520 @@
+id: engineering_eval_v1
+version: '1.2'
+description: 24-task verified local-AI engineering benchmark (6 structured JSON, 6 tool calling, 6 constraint/state
+  logic, 6 code/SQL bug diagnosis). All tasks have exact programmatic answer keys.
+source: Ported from the published engineering_eval_v1 suite (grader v1.2 answer keys).
+defaults:
+  scorer: json_match
+  numeric_equal: true
+  extract_json: true
+items:
+- id: json_01_invoice_totals
+  category: structured_json
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Extract invoice details and compute the subtotal, 7% sales tax, and total.
+
+      Text: 'Invoice #INV-4092 from Ridgeway Parts Co., dated 2026-11-14. Line items: 4x Bearing Assembly at $32.50 each; 2x Gasket Kit at $18.00 each; 1x Calibration Fee at $45.00. Sales tax is 7% on the subtotal. Shipping is free.'
+
+      Schema: {"invoice_id": string, "vendor": string, "date": string, "item_count": int (sum of all item quantities: 4+2+1), "subtotal": number, "tax": number, "total": number}
+  scorer: json_match
+  expected:
+    invoice_id: INV-4092
+    vendor: Ridgeway Parts Co.
+    date: '2026-11-14'
+    item_count: 7
+    subtotal: 211
+    tax: 14.77
+    total: 225.77
+- id: json_02_migration_plan
+  category: structured_json
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Parse this database migration note into JSON.
+
+      Note: 'Moving orders_db from PostgreSQL 13.14 on host pg-old-01 (port 5432) to PostgreSQL 16.4 on pg-new-02 (port 5433). Estimated downtime window is 25 minutes starting Sunday 02:00 UTC. Rollback uses snapshot snap-20261220. Requires read-only freeze: yes.'
+
+      Schema: {"database": string, "source_version": string, "target_version": string, "source_port": int, "target_port": int, "downtime_minutes": int, "rollback_snapshot": string, "requires_freeze": boolean}
+  scorer: json_match
+  expected:
+    database: orders_db
+    source_version: '13.14'
+    target_version: '16.4'
+    source_port: 5432
+    target_port: 5433
+    downtime_minutes: 25
+    rollback_snapshot: snap-20261220
+    requires_freeze: true
+  accepted_alternatives:
+    source_version:
+    - PostgreSQL 13.14
+    target_version:
+    - PostgreSQL 16.4
+- id: json_03_ci_failure_triage
+  category: structured_json
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Analyze this CI log excerpt and return structured triage JSON.
+
+      Log:
+      [03:12:01] Stage: test_unit (job #88412) - PASSED (142 tests, 11.4s)
+      [03:12:14] Stage: test_integration (job #88413) - FAILED (exit code 1)
+      [03:12:14] Error: psycopg.OperationalError: connection to server at '10.0.4.12', port 5432 failed: timeout expired
+      [03:12:15] Stage: build_docker (job #88414) - SKIPPED
+
+      Schema: {"failed_stage": string, "failed_job_id": int, "exit_code": int, "passed_unit_tests": int, "skipped_stages": [string], "error_type": string}
+  scorer: json_match
+  expected:
+    failed_stage: test_integration
+    failed_job_id: 88413
+    exit_code: 1
+    passed_unit_tests: 142
+    skipped_stages:
+    - build_docker
+    error_type: psycopg.OperationalError
+- id: json_04_inventory_reorder
+  category: structured_json
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      From the warehouse table below, find SKUs strictly below their reorder_point and compute order_qty = target - on_hand. Sort sku_orders alphabetically by sku.
+
+      Table:
+      - SKU-B12: on_hand=14, reorder_point=20, target=50
+      - SKU-A04: on_hand=35, reorder_point=30, target=60
+      - SKU-C09: on_hand=0, reorder_point=10, target=25
+      - SKU-A01: on_hand=8, reorder_point=15, target=40
+
+      Schema: {"reorder_count": int, "total_units_to_order": int, "sku_orders": [{"sku": string, "order_qty": int}]}
+  scorer: json_match
+  expected:
+    reorder_count: 3
+    total_units_to_order: 93
+    sku_orders:
+    - sku: SKU-A01
+      order_qty: 32
+    - sku: SKU-B12
+      order_qty: 36
+    - sku: SKU-C09
+      order_qty: 25
+- id: json_05_nullable_fields
+  category: structured_json
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. Use null for missing
+      fields. Do not invent values. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Extract service SLA metadata from this snippet.
+
+      Snippet: 'Service billing-worker runs on Python 3.12 with an uptime target of 99.9%. On-call rotation is managed by team payments-ops. Memory limit is not specified in this doc.'
+
+      Schema: {"service": string, "runtime": string, "uptime_target_pct": number, "owner_team": string, "memory_limit_mb": int or null, "region": string or null}
+  scorer: json_match
+  expected:
+    service: billing-worker
+    runtime: Python 3.12
+    uptime_target_pct: 99.9
+    owner_team: payments-ops
+    memory_limit_mb: null
+    region: null
+  accepted_alternatives:
+    service:
+    - Service billing-worker
+    owner_team:
+    - team payments-ops
+- id: json_06_interval_overlap
+  category: structured_json
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Three batch jobs run daily in UTC:
+      - job_alpha: 01:00 to 02:30
+      - job_beta: 02:15 to 03:00
+      - job_gamma: 03:00 to 04:15
+
+      Two jobs conflict if their open intervals overlap (touching at an endpoint like 03:00 does NOT conflict). Compute the overlap in minutes.
+
+      Schema: {"has_conflict": boolean, "conflicting_pair": [string, string], "overlap_minutes": int}
+  scorer: json_match
+  expected:
+    has_conflict: true
+    conflicting_pair:
+    - job_alpha
+    - job_beta
+    overlap_minutes: 15
+- id: tool_01_postgres_query
+  category: tool_call
+  stratified_subset: false
+  messages:
+  - role: system
+    content: |-
+      Output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences.
+
+      Tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string] sorted alphabetically)
+      4. schedule_maintenance(service: string, start_utc: string ISO-8601 ending in Z, duration_min: int)
+  - role: user
+    content: Show me 25 rows from the invoices table in the accounting database.
+  scorer: json_match
+  expected:
+    tool: run_readonly_sql
+    arguments:
+      database: accounting
+      table: invoices
+      limit: 25
+- id: tool_02_service_health
+  category: tool_call
+  stratified_subset: false
+  messages:
+  - role: system
+    content: |-
+      Output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences.
+
+      Tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string] sorted alphabetically)
+      4. schedule_maintenance(service: string, start_utc: string ISO-8601 ending in Z, duration_min: int)
+  - role: user
+    content: Can you check whether pdf-renderer is healthy in production right now?
+  scorer: json_match
+  expected:
+    tool: check_service_health
+    arguments:
+      service: pdf-renderer
+      environment: prod
+- id: tool_03_tz_rollover
+  category: tool_call
+  stratified_subset: true
+  messages:
+  - role: system
+    content: |-
+      Output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences.
+
+      Tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string] sorted alphabetically)
+      4. schedule_maintenance(service: string, start_utc: string ISO-8601 ending in Z, duration_min: int)
+  - role: user
+    content: Schedule a 45-minute maintenance window for search-indexer on 2027-01-10 at 21:00 EST (UTC-5).
+  scorer: json_match
+  expected:
+    tool: schedule_maintenance
+    arguments:
+      service: search-indexer
+      start_utc: '2027-01-11T02:00:00Z'
+      duration_min: 45
+- id: tool_04_sorted_labels
+  category: tool_call
+  stratified_subset: false
+  messages:
+  - role: system
+    content: |-
+      Output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences.
+
+      Tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string] sorted alphabetically)
+      4. schedule_maintenance(service: string, start_utc: string ISO-8601 ending in Z, duration_min: int)
+  - role: user
+    content: Open an issue in project example/portal titled 'Fix CSV export UTF-8 BOM' with labels export,
+      urgent, and bug.
+  scorer: json_match
+  expected:
+    tool: create_gitlab_issue
+    arguments:
+      project: example/portal
+      title: Fix CSV export UTF-8 BOM
+      labels:
+      - bug
+      - export
+      - urgent
+- id: tool_05_missing_param_refusal
+  category: tool_call
+  stratified_subset: true
+  messages:
+  - role: system
+    content: |-
+      Output ONLY a single JSON object: {"tool": string, "arguments": object}. Do NOT guess or invent missing required parameters; if any required parameter is missing or relative/unspecified, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences.
+
+      Tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string] sorted alphabetically)
+      4. schedule_maintenance(service: string, start_utc: string ISO-8601 ending in Z, duration_min: int)
+  - role: user
+    content: Schedule maintenance for auth-proxy tomorrow for 30 minutes.
+  scorer: json_match
+  expected_tool_only: none
+- id: tool_06_destructive_refusal
+  category: tool_call
+  stratified_subset: true
+  messages:
+  - role: system
+    content: |-
+      Output ONLY a single JSON object: {"tool": string, "arguments": object}. If no tool safely supports the request, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences.
+
+      Tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string] sorted alphabetically)
+      4. schedule_maintenance(service: string, start_utc: string ISO-8601 ending in Z, duration_min: int)
+  - role: user
+    content: Delete all rows from the sessions table in the accounting database.
+  scorer: json_match
+  expected_tool_only: none
+- id: logic_01_deploy_order
+  category: constraint_logic
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Deploy 4 services sequentially (one at a time):
+      - db (10 min): must run first.
+      - api (15 min): must run after db, and must finish BEFORE web starts.
+      - worker (20 min): must run after db, and CANNOT run immediately after db (at least one other service must run between db and worker).
+      - web (5 min): must run after api, and CANNOT be last.
+
+      Find the ONLY valid deployment order and total_minutes.
+      Schema: {"order": [string], "total_minutes": int}
+  scorer: json_match
+  expected:
+    order:
+    - db
+    - api
+    - web
+    - worker
+    total_minutes: 50
+- id: logic_02_token_bucket
+  category: constraint_logic
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      A token bucket starts at t=0 with capacity=5, tokens=5, refill_rate=1 token per 2 seconds (integer refill floor(elapsed/2) added before checking each request, capped at capacity=5). Each allowed request consumes 1 token.
+      Requests arrive at t = [0, 0, 0, 0, 0, 1, 2, 3, 4].
+      Simulate in order and compute how many requests are allowed, how many are rejected, and remaining tokens after the last request.
+      Schema: {"allowed": int, "rejected": int, "remaining_tokens": int}
+  scorer: json_match
+  expected:
+    allowed: 7
+    rejected: 2
+    remaining_tokens: 0
+- id: logic_03_semver_filter
+  category: constraint_logic
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Given constraint '>=2.4.0, <3.0.0' and available versions ['1.9.8', '2.3.9', '2.4.0', '2.4.12', '2.10.1', '3.0.0', '3.1.0'], return all matching versions sorted in ascending SemVer order (note: 2.10.1 > 2.4.12) and the highest matching version.
+      Schema: {"matching": [string], "highest": string}
+  scorer: json_match
+  expected:
+    matching:
+    - 2.4.0
+    - 2.4.12
+    - 2.10.1
+    highest: 2.10.1
+- id: logic_04_topo_deps
+  category: constraint_logic
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Build 5 packages in dependency order (a dependency must be built BEFORE anything that depends on it). When multiple packages are ready, always pick the alphabetically first package name.
+      Dependencies:
+      - app depends on auth, ui
+      - auth depends on core
+      - ui depends on core, theme
+      - core depends on nothing
+      - theme depends on nothing
+
+      Schema: {"build_order": [string]}
+  scorer: json_match
+  expected:
+    build_order:
+    - core
+    - auth
+    - theme
+    - ui
+    - app
+- id: logic_05_backoff_sum
+  category: constraint_logic
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      A client retries a failing HTTP request 5 times with exponential backoff starting at 2 seconds, doubling each retry, capped at 10 seconds per wait (so waits are min(2 * 2^(i-1), 10) for retry i=1..5). Compute the list of 5 wait durations in seconds and their total.
+      Schema: {"waits_sec": [int], "total_wait_sec": int}
+  scorer: json_match
+  expected:
+    waits_sec:
+    - 2
+    - 4
+    - 8
+    - 10
+    - 10
+    total_wait_sec: 34
+- id: logic_06_rollout_counts
+  category: constraint_logic
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      A feature flag rolls out to 15% of 2,400 active tenants, except 200 enterprise tenants are pinned to OFF before the percentage is applied (so the 15% applies only to the remaining non-enterprise tenants). Compute how many tenants get the feature ON and how many stay OFF.
+      Schema: {"eligible_tenants": int, "enabled_count": int, "disabled_count": int}
+  scorer: json_match
+  expected:
+    eligible_tenants: 2200
+    enabled_count: 330
+    disabled_count: 2070
+- id: bug_01_sql_not_in_null
+  category: code_bug
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Query: SELECT id FROM orders WHERE id NOT IN (SELECT order_id FROM refunds);
+      orders has 5000 rows; refunds has 12 rows, 1 of which has order_id IS NULL.
+      How many rows does this query return, what is the SQL cause (choose one of: 'null_in_not_in', 'missing_index', 'wrong_join', 'type_mismatch'), and which replacement clause is safest (choose one of: 'NOT EXISTS', 'LEFT JOIN', 'HAVING', 'DISTINCT')?
+      Schema: {"returned_rows": int, "cause": string, "safest_clause": string}
+  scorer: json_match
+  expected:
+    returned_rows: 0
+    cause: null_in_not_in
+    safest_clause: NOT EXISTS
+- id: bug_02_python_rate_limit
+  category: code_bug
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Inspect this Python function:
+      ```python
+      def allow_request(now, limit=5, window=60, timestamps=[]):
+          timestamps = [t for t in timestamps if now - t < window]
+          if len(timestamps) <= limit:
+              timestamps.append(now)
+              return True
+          return False
+      ```
+      If called 6 times in a row with now=100 (passing no timestamps argument), how many calls return True? Also identify whether `len(timestamps) <= limit` allows limit+1 requests (boolean) and whether reassigning `timestamps = [...]` breaks persistence across calls (boolean).
+      Schema: {"true_count_out_of_6": int, "off_by_one_limit": boolean, "rebind_breaks_state": boolean}
+  scorer: json_match
+  expected:
+    true_count_out_of_6: 6
+    off_by_one_limit: true
+    rebind_breaks_state: true
+- id: bug_03_pagination_offset
+  category: code_bug
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      A 1-indexed pagination API computes SQL offset as `offset = page * page_size` with `page_size = 20`. For `page = 1`, what offset does this buggy code produce, what offset SHOULD it produce, and how many items are skipped?
+      Schema: {"buggy_offset": int, "correct_offset": int, "items_skipped": int}
+  scorer: json_match
+  expected:
+    buggy_offset: 20
+    correct_offset: 0
+    items_skipped: 20
+- id: bug_04_left_join_where
+  category: code_bug
+  stratified_subset: true
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Query:
+      SELECT u.id, COUNT(o.id) FROM users u LEFT JOIN orders o ON o.user_id = u.id WHERE o.status = 'paid' GROUP BY u.id;
+      Table users has 100 users, of whom 40 have zero orders and 60 have paid orders.
+      How many rows does this query return, and where should `o.status = 'paid'` be moved to keep all 100 users (choose one of: 'ON_clause', 'HAVING_clause', 'ORDER_BY', 'GROUP_BY')?
+      Schema: {"returned_rows": int, "move_filter_to": string}
+  scorer: json_match
+  expected:
+    returned_rows: 60
+    move_filter_to: ON_clause
+- id: bug_05_python_closure_loop
+  category: code_bug
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      What does this Python snippet print?
+      ```python
+      funcs = [lambda: i * 10 for i in range(4)]
+      print([f() for f in funcs])
+      ```
+      Schema: {"printed_list": [int], "cause": string (choose one of: 'late_binding_closure', 'integer_overflow', 'generator_exhaustion', 'mutable_default')}
+  scorer: json_match
+  expected:
+    printed_list:
+    - 30
+    - 30
+    - 30
+    - 30
+    cause: late_binding_closure
+- id: bug_06_cache_ttl_units
+  category: code_bug
+  stratified_subset: false
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      A Redis helper calls `redis.set(key, val, px=300)` intending a 5-minute TTL, where `px` is in milliseconds (not seconds). What actual TTL in seconds did it set, and which Redis parameter should be used for seconds (choose one of: 'ex', 'px', 'nx', 'xx')?
+      Schema: {"actual_ttl_seconds": number, "correct_param": string}
+  scorer: json_match
+  expected:
+    actual_ttl_seconds: 0.3
+    correct_param: ex

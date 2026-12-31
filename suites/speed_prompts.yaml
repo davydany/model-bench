@@ -1,0 +1,18 @@
+id: speed_prompts
+version: '1.0'
+description: Fixed shared speed benchmark prompts
+source: Ported from the published speed_prompts suite. Prompt text is unchanged.
+defaults:
+  scorer: throughput
+items:
+- id: eng_hashtable_256
+  category: speed
+  messages:
+  - role: system
+    content: You are a concise, accurate systems engineer. Write plain prose without markdown tables.
+  - role: user
+    content: Explain how hash tables handle key collisions, comparing separate chaining and open addressing
+      with linear probing. Cover cache locality, load factor thresholds, and deletion trade-offs in about
+      200 words.
+  max_tokens: 256
+  scorer: throughput

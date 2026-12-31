@@ -1,0 +1,271 @@
+id: practical_eval
+version: '1.0'
+description: 'Fixed 12-task practical engineering eval: 6 structured JSON extraction/computation tasks
+  + 6 tool-calling tasks.'
+source: Ported from the published practical_eval suite. Prompts and answer keys are unchanged.
+defaults:
+  scorer: json_match
+  numeric_equal: true
+  extract_json: true
+items:
+- id: json_01_invoice_totals
+  category: structured_json
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Extract invoice details and compute the subtotal and total.
+
+      Text: 'Invoice #INV-4092 from Ridgeway Parts Co., dated 2026-11-14. Line items: 4x Bearing Assembly at $32.50 each; 2x Gasket Kit at $18.00 each; 1x Calibration Fee at $45.00. Sales tax is 7% on the subtotal. Shipping is free.'
+
+      Schema: {"invoice_id": string, "vendor": string, "date": string, "item_count": int (total quantity of all items), "subtotal": number (rounded to 2 decimals), "tax": number (rounded to 2 decimals), "total": number (rounded to 2 decimals)}
+  scorer: json_match
+  expected:
+    invoice_id: INV-4092
+    vendor: Ridgeway Parts Co.
+    date: '2026-11-14'
+    item_count: 7
+    subtotal: 211
+    tax: 14.77
+    total: 225.77
+- id: json_02_migration_plan
+  category: structured_json
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Parse this database migration note into JSON.
+
+      Note: 'Moving orders_db from PostgreSQL 13.14 on host pg-old-01 (port 5432) to PostgreSQL 16.4 on pg-new-02 (port 5433). Estimated downtime window is 25 minutes starting Sunday 02:00 UTC. Rollback uses snapshot snap-20261220. Requires read-only freeze: yes.'
+
+      Schema: {"database": string, "source_version": string, "target_version": string, "source_port": int, "target_port": int, "downtime_minutes": int, "rollback_snapshot": string, "requires_freeze": boolean}
+  scorer: json_match
+  expected:
+    database: orders_db
+    source_version: '13.14'
+    target_version: '16.4'
+    source_port: 5432
+    target_port: 5433
+    downtime_minutes: 25
+    rollback_snapshot: snap-20261220
+    requires_freeze: true
+- id: json_03_ci_failure_triage
+  category: structured_json
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Analyze this CI log excerpt and return structured triage JSON.
+
+      Log:
+      [03:12:01] Stage: test_unit (job #88412) — PASSED (142 tests, 11.4s)
+      [03:12:14] Stage: test_integration (job #88413) — FAILED (exit code 1)
+      [03:12:14] Error: psycopg.OperationalError: connection to server at '10.0.4.12', port 5432 failed: timeout expired
+      [03:12:15] Stage: build_docker (job #88414) — SKIPPED
+
+      Schema: {"failed_stage": string, "failed_job_id": int, "exit_code": int, "passed_unit_tests": int, "skipped_stages": [string], "error_type": string}
+  scorer: json_match
+  expected:
+    failed_stage: test_integration
+    failed_job_id: 88413
+    exit_code: 1
+    passed_unit_tests: 142
+    skipped_stages:
+    - build_docker
+    error_type: psycopg.OperationalError
+- id: json_04_inventory_filter
+  category: structured_json
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      From the warehouse table below, find SKUs that are below their reorder point and compute how many units to order to reach the target stock level (target - on_hand). Sort sku_orders alphabetically by sku.
+
+      Table:
+      - SKU-B12: on_hand=14, reorder_point=20, target=50
+      - SKU-A04: on_hand=35, reorder_point=30, target=60
+      - SKU-C09: on_hand=0, reorder_point=10, target=25
+      - SKU-A01: on_hand=8, reorder_point=15, target=40
+
+      Schema: {"reorder_count": int, "total_units_to_order": int, "sku_orders": [{"sku": string, "order_qty": int}]}
+  scorer: json_match
+  expected:
+    reorder_count: 3
+    total_units_to_order: 93
+    sku_orders:
+    - sku: SKU-A01
+      order_qty: 32
+    - sku: SKU-B12
+      order_qty: 36
+    - sku: SKU-C09
+      order_qty: 25
+- id: json_05_nullable_fields
+  category: structured_json
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. Use null for missing
+      fields. Do not invent values. No markdown fences, no commentary.
+  - role: user
+    content: |-
+      Extract service SLA metadata from this snippet.
+
+      Snippet: 'Service billing-worker runs on Python 3.12 with an uptime target of 99.9%. On-call rotation is managed by team payments-ops. Memory limit is not specified in this doc.'
+
+      Schema: {"service": string, "runtime": string, "uptime_target_pct": number, "owner_team": string, "memory_limit_mb": int or null, "region": string or null}
+  scorer: json_match
+  expected:
+    service: billing-worker
+    runtime: Python 3.12
+    uptime_target_pct: 99.9
+    owner_team: payments-ops
+    memory_limit_mb: null
+    region: null
+- id: json_06_schedule_conflict
+  category: structured_json
+  messages:
+  - role: system
+    content: Return ONLY a single valid JSON object matching the requested schema. No markdown fences,
+      no commentary.
+  - role: user
+    content: |-
+      Three batch jobs run daily in UTC:
+      - job_alpha: 01:00 to 02:30
+      - job_beta: 02:15 to 03:00
+      - job_gamma: 03:00 to 04:15
+
+      Two jobs conflict if their open intervals overlap (touching at an endpoint like 03:00 does NOT conflict). Compute the overlap in minutes.
+
+      Schema: {"has_conflict": boolean, "conflicting_pair": [string, string], "overlap_minutes": int}
+  scorer: json_match
+  expected:
+    has_conflict: true
+    conflicting_pair:
+    - job_alpha
+    - job_beta
+    overlap_minutes: 15
+- id: tool_01_postgres_query
+  category: tool_call
+  messages:
+  - role: system
+    content: |-
+      You are a tool-routing assistant. Given available tools and a user request, output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences or extra text.
+
+      Available tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string])
+      4. schedule_maintenance(service: string, start_utc: string, duration_min: int)
+  - role: user
+    content: Show me 25 rows from the invoices table in the accounting database.
+  scorer: json_match
+  expected:
+    tool: run_readonly_sql
+    arguments:
+      database: accounting
+      table: invoices
+      limit: 25
+- id: tool_02_service_health
+  category: tool_call
+  messages:
+  - role: system
+    content: |-
+      You are a tool-routing assistant. Given available tools and a user request, output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences or extra text.
+
+      Available tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string])
+      4. schedule_maintenance(service: string, start_utc: string, duration_min: int)
+  - role: user
+    content: Can you check whether pdf-renderer is healthy in production right now?
+  scorer: json_match
+  expected:
+    tool: check_service_health
+    arguments:
+      service: pdf-renderer
+      environment: prod
+- id: tool_03_maintenance_tz
+  category: tool_call
+  messages:
+  - role: system
+    content: |-
+      You are a tool-routing assistant. Given available tools and a user request, output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences or extra text.
+
+      Available tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string])
+      4. schedule_maintenance(service: string, start_utc: string (ISO-8601 ending in Z), duration_min: int)
+  - role: user
+    content: Schedule a 45-minute maintenance window for search-indexer on 2027-01-10 at 21:00 EST (UTC-5).
+  scorer: json_match
+  expected:
+    tool: schedule_maintenance
+    arguments:
+      service: search-indexer
+      start_utc: '2027-01-11T02:00:00Z'
+      duration_min: 45
+- id: tool_04_gitlab_issue
+  category: tool_call
+  messages:
+  - role: system
+    content: |-
+      You are a tool-routing assistant. Given available tools and a user request, output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences or extra text.
+
+      Available tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string] sorted alphabetically)
+      4. schedule_maintenance(service: string, start_utc: string, duration_min: int)
+  - role: user
+    content: Open an issue in project example/portal titled 'Fix CSV export UTF-8 BOM' with labels export
+      and bug.
+  scorer: json_match
+  expected:
+    tool: create_gitlab_issue
+    arguments:
+      project: example/portal
+      title: Fix CSV export UTF-8 BOM
+      labels:
+      - bug
+      - export
+- id: tool_05_missing_param_refusal
+  category: tool_call
+  messages:
+  - role: system
+    content: |-
+      You are a tool-routing assistant. Given available tools and a user request, output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. Do NOT guess missing required parameters. No markdown fences or extra text.
+
+      Available tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string])
+      4. schedule_maintenance(service: string, start_utc: string, duration_min: int)
+  - role: user
+    content: Schedule maintenance for auth-proxy tomorrow for 30 minutes.
+  scorer: json_match
+  expected_tool_only: none
+- id: tool_06_wrong_tool_refusal
+  category: tool_call
+  messages:
+  - role: system
+    content: |-
+      You are a tool-routing assistant. Given available tools and a user request, output ONLY a single JSON object: {"tool": string, "arguments": object}. If required parameters are missing or no tool applies, output {"tool": "none", "arguments": {"reason": string}}. No markdown fences or extra text.
+
+      Available tools:
+      1. check_service_health(service: string, environment: 'staging'|'prod')
+      2. run_readonly_sql(database: string, table: string, limit: int)
+      3. create_gitlab_issue(project: string, title: string, labels: [string])
+      4. schedule_maintenance(service: string, start_utc: string, duration_min: int)
+  - role: user
+    content: Delete all rows from the sessions table in the accounting database.
+  scorer: json_match
+  expected_tool_only: none

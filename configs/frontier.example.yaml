@@ -1,0 +1,73 @@
+# Frontier API models. Keys come from the environment or a gitignored .env file.
+
+run:
+  name: frontier
+  output_dir: results
+  concurrency: 2
+  seed: 42
+  cache: true
+  retries: 5
+  retry_backoff_s: 1.5
+  stream: true
+
+pricing_file: pricing/pricing.yaml
+suites_dir: suites
+
+models:
+  - id: claude-sonnet
+    provider: anthropic
+    model: claude-sonnet-5-6
+    api_key_env: ANTHROPIC_API_KEY
+    requests_per_minute: 40
+    params:
+      temperature: 0.0
+      max_tokens: 4096
+    reasoning:
+      enabled: true
+      mode: adaptive
+      effort: medium
+
+  - id: claude-haiku
+    provider: anthropic
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    params:
+      temperature: 0.0
+      max_tokens: 2048
+    reasoning:
+      effort: low
+
+  - id: gpt-terra
+    provider: openai
+    model: gpt-6.1-terra
+    api_key_env: OPENAI_API_KEY
+    params:
+      temperature: 0.0
+      max_tokens: 4096
+    reasoning:
+      effort: medium
+
+  - id: gemini-helium
+    provider: google
+    model: gemini-helium
+    api_key_env: GOOGLE_API_KEY
+    params:
+      temperature: 0.0
+      max_tokens: 4096
+    reasoning:
+      effort: medium
+
+  - id: grok-4-7
+    provider: xai
+    model: grok-4.7
+    api_key_env: XAI_API_KEY
+    base_url: https://api.x.ai/v1
+    params:
+      temperature: 0.0
+      max_tokens: 4096
+    reasoning:
+      effort: medium
+
+suites:
+  - engineering_eval_v1
+  - starter

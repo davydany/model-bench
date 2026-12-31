@@ -1,0 +1,79 @@
+id: starter
+version: "1.0"
+description: >
+  Small public-benchmark-style starter suite. Items are original, not copied
+  from MMLU, GSM8K, HumanEval, or other licensed benchmarks. Use it to check
+  that a new provider, scorer, or machine is wired up before a longer run.
+defaults:
+  scorer: exact
+items:
+  - id: starter_mc_http_status
+    category: multiple_choice
+    scorer: regex
+    pattern: "\\b404\\b"
+    expected: "404"
+    messages:
+      - role: system
+        content: Answer with the status code only.
+      - role: user
+        content: "Which HTTP status means Not Found? A) 200  B) 301  C) 404  D) 500"
+
+  - id: starter_short_tcp
+    category: short_answer
+    scorer: regex
+    pattern: "(?i)transmission control protocol|\\bTCP\\b"
+    expected: TCP
+    messages:
+      - role: user
+        content: What does the network protocol acronym TCP stand for? Reply with the expansion.
+
+  - id: starter_numeric_backoff
+    category: numeric
+    scorer: numeric
+    expected: 30
+    numeric_tolerance: 0
+    messages:
+      - role: system
+        content: Reply with a single number.
+      - role: user
+        content: A retry waits 2s, then 4s, then 8s, then 16s. What is the total wait in seconds?
+
+  - id: starter_regex_semver
+    category: short_answer
+    scorer: regex
+    pattern: "^\\s*2\\.10\\.1\\s*$"
+    expected: "2.10.1"
+    messages:
+      - role: user
+        content: "Which version is newer under SemVer: 2.4.12 or 2.10.1? Reply with the newer version only."
+
+  - id: starter_code_clamp
+    category: code
+    scorer: code_exec
+    messages:
+      - role: system
+        content: Return only Python code. No markdown fences required.
+      - role: user
+        content: Write a function clamp(x, lo, hi) that returns lo if x < lo, hi if x > hi, otherwise x.
+    expected: |
+      def clamp(x, lo, hi):
+          return lo if x < lo else hi if x > hi else x
+    tests: |
+      assert clamp(5, 0, 10) == 5
+      assert clamp(-1, 0, 10) == 0
+      assert clamp(11, 0, 10) == 10
+      assert clamp(0, 0, 10) == 0
+      print("ok")
+
+  - id: starter_judge_explain_cache
+    category: open_ended
+    scorer: llm_judge
+    rubric: >
+      Score 1.0 if the answer correctly says a cache stores previously computed
+      results so later requests can reuse them and avoid repeating work.
+      Score 0.5 if the idea is partly right. Score 0.0 if it is wrong or empty.
+      Reply with JSON {"score": number, "reason": string}.
+    messages:
+      - role: user
+        content: In two or three sentences, explain what a cache is for in a web service.
+    expected: A cache stores previously computed results so later requests can reuse them and avoid repeating work.
